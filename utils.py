@@ -1,14 +1,16 @@
+import warnings
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, f1_score, precision_score,
                              recall_score, roc_auc_score)
-from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from scipy.stats import randint, uniform
+from sklearn.model_selection import (RandomizedSearchCV, StratifiedKFold,
+                                     cross_validate, train_test_split)
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -16,6 +18,7 @@ from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
 
+warnings.filterwarnings("ignore", category=FutureWarning)
 RANDOM_STATE = 42
 METRICS = ["accuracy", "precision", "recall", "f1", "roc_auc"]
 
@@ -32,14 +35,17 @@ def build_preprocessor(num_cols, bin_cols, cat_cols):
                               ("cat", cat, cat_cols)])
 
 
-def get_models(fast_svm=False):
+def get_models(balanced=False, scale_pos_weight=1.0):
+    cw = "balanced" if balanced else None
     return {
-        "LogisticRegression": LogisticRegression(max_iter=1000, random_state=RANDOM_STATE),
-        "DecisionTree": DecisionTreeClassifier(max_depth=5, random_state=RANDOM_STATE),
-        "RandomForest": RandomForestClassifier(n_estimators=200, random_state=RANDOM_STATE, n_jobs=-1),
+        "LogisticRegression": LogisticRegression(max_iter=1000, class_weight=cw, random_state=RANDOM_STATE),
+        "DecisionTree": DecisionTreeClassifier(max_depth=5, class_weight=cw, random_state=RANDOM_STATE),
+        "RandomForest": RandomForestClassifier(n_estimators=200, class_weight=cw,
+                                               random_state=RANDOM_STATE, n_jobs=-1),
         "XGBoost": XGBClassifier(n_estimators=200, max_depth=3, learning_rate=0.1,
-                                 eval_metric="logloss", random_state=RANDOM_STATE, n_jobs=-1),
-        "SVM": CalibratedClassifierCV(SVC(random_state=RANDOM_STATE), ensemble=False),
+                                 scale_pos_weight=scale_pos_weight, eval_metric="logloss",
+                                 random_state=RANDOM_STATE, n_jobs=-1),
+        "SVM": SVC(probability=True, class_weight=cw, random_state=RANDOM_STATE),
         "KNN": KNeighborsClassifier(n_neighbors=7),
     }
 
@@ -92,3 +98,22 @@ def external_evaluate(X_train, y_train, test_sets, preprocessor, models):
             s = score(y_te, pipe.predict(X_te), pipe.predict_proba(X_te)[:, 1])
             rows.append({"test_set": ds_name, "model": name, **s})
     return pd.DataFrame(rows).round(3)
+
+
+def tune_model(name, X, y, preprocessor, models, n_iter=15, scoring="roc_auc"):
+    # Small randomized search (5 fold stratified CV) for RandomForest or XGBoost.
+    # Fit it on the TRAINING part only, then score the best model on held-out data
+    grids = {
+        "RandomForest": {"model__n_estimators": randint(100, 400),
+                         "model__max_depth": [None, 5, 10, 20],
+                         "model__min_samples_leaf": randint(1, 10)},
+        "XGBoost": {"model__n_estimators": randint(100, 400),
+                    "model__max_depth": randint(2, 7),
+                    "model__learning_rate": uniform(0.02, 0.2),
+                    "model__subsample": uniform(0.6, 0.4)},
+    }
+    search = RandomizedSearchCV(
+        make_pipeline(preprocessor, models[name]), grids[name], n_iter=n_iter,
+        scoring=scoring, cv=StratifiedKFold(5, shuffle=True, random_state=RANDOM_STATE),
+        random_state=RANDOM_STATE, n_jobs=1, refit=True)
+    return search.fit(X, y)

@@ -1,0 +1,7 @@
+,accuracy,precision,recall,f1,roc_auc
+LogisticRegression,0.728,0.749,0.676,0.711,0.792
+DecisionTree,0.731,0.757,0.673,0.712,0.794
+RandomForest,0.699,0.697,0.694,0.696,0.76
+XGBoost,0.734,0.748,0.696,0.721,0.802
+KNN,0.708,0.708,0.698,0.703,0.76
+SVM (10k sample),0.753,0.778,0.701,0.738,0.804
