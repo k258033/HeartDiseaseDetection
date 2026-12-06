@@ -1,0 +1,6 @@
+,UCI (Cleveland),Kaggle Cardio,Framingham
+#1,cp,ap_hi,age
+#2,age,age_years,cigsPerDay
+#3,sex,cholesterol,male
+#4,oldpeak,BMI,pulse_pressure
+#5,chol,ap_lo,sysBP
