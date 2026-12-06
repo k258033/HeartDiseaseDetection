@@ -1,0 +1,4 @@
+dataset,best ROC-AUC,best recall,Logistic Regression ROC-AUC
+UCI (Cleveland),LogisticRegression (0.883),DecisionTree (0.747),0.883
+Kaggle Cardio,XGBoost (0.802),RandomForest (0.692),0.791
+Framingham,LogisticRegression (0.722),LogisticRegression (0.668),0.722
